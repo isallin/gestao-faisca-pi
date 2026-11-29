@@ -1,19 +1,17 @@
 import { test, expect } from '@playwright/test';
+import { loginAsDefaultUser } from './helpers/auth';
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
-  await page.getByPlaceholder('voce@faisca.arq.br').fill(`e2e-${Date.now()}@example.invalid`);
-  await page.getByPlaceholder('Digite sua senha').fill(crypto.randomUUID());
-  await page.getByRole('button', { name: 'Entrar' }).click();
+  await loginAsDefaultUser(page);
 });
 
 test('exibe indicadores e tarefas urgentes na dashboard', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await expect(page.getByText('Projetos ativos')).toBeVisible();
-  await expect(page.getByText('Tarefas pendentes')).toBeVisible();
-  await expect(page.getByText('Horas no mês')).toBeVisible();
+  await expect(page.getByText('Tarefas pendentes (hoje)')).toBeVisible();
+  await expect(page.getByText('Tarefas pendentes (semana)')).toBeVisible();
+  await expect(page.getByText('Horas trabalhadas no mês')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tarefas urgentes' })).toBeVisible();
-  await expect(page.getByText('Revisar planta de iluminação')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tarefas por mês' })).toBeVisible();
 });
 
 test('navega para tarefas, clientes e projetos pelo menu lateral', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { E2E_LOGIN_EMAIL, E2E_LOGIN_PASSWORD, loginAsDefaultUser } from './helpers/auth';
 
 test('exibe validação ao tentar entrar com os campos vazios', async ({ page }) => {
   await page.goto('/');
@@ -46,32 +47,28 @@ test('exibe validação ao preencher apenas a senha', async ({ page }) => {
   await expect(page.getByText('Preencha e-mail e senha para continuar.')).toBeVisible();
 });
 
-test('entra no modo de demonstração com os campos preenchidos', async ({ page }) => {
+test('entra com credenciais válidas', async ({ page }) => {
   await page.goto('/');
 
-  await page.getByPlaceholder('voce@faisca.arq.br').fill(`e2e-${Date.now()}@example.invalid`);
-  await page.getByPlaceholder('Digite sua senha').fill(crypto.randomUUID());
+  await page.getByPlaceholder('voce@faisca.arq.br').fill(E2E_LOGIN_EMAIL);
+  await page.getByPlaceholder('Digite sua senha').fill(E2E_LOGIN_PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
 
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 });
 
-test('redireciona para a dashboard após autenticação demonstrativa', async ({ page }) => {
+test('redireciona para a dashboard após autenticação', async ({ page }) => {
   await page.goto('/');
 
-  await page.getByPlaceholder('voce@faisca.arq.br').fill(`e2e-${Date.now()}@example.invalid`);
-  await page.getByPlaceholder('Digite sua senha').fill(crypto.randomUUID());
+  await page.getByPlaceholder('voce@faisca.arq.br').fill(E2E_LOGIN_EMAIL);
+  await page.getByPlaceholder('Digite sua senha').fill(E2E_LOGIN_PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
 
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
 test('sai da aplicação e retorna à tela de login', async ({ page }) => {
-  await page.goto('/');
-
-  await page.getByPlaceholder('voce@faisca.arq.br').fill(`e2e-${Date.now()}@example.invalid`);
-  await page.getByPlaceholder('Digite sua senha').fill(crypto.randomUUID());
-  await page.getByRole('button', { name: 'Entrar' }).click();
+  await loginAsDefaultUser(page);
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('link', { name: 'Sair' }).click();
