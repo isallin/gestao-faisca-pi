@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getAuthToken } from '@/shared/api/auth';
 import * as taskApi from '@/shared/api/task';
 import * as priorityApi from '@/shared/api/priority';
@@ -15,49 +15,73 @@ export function TasksProvider({ children }) {
   const [priorities, setPriorities] = useState([]);
   const [isLoading, setIsLoading] = useState(Boolean(getAuthToken()));
   const [error, setError] = useState('');
+  const inFlightRef = useRef(null);
+  const requestIdRef = useRef(0);
 
   const reload = useCallback(async () => {
-    if (!getAuthToken()) {
+    const token = getAuthToken();
+    if (!token) {
+      requestIdRef.current += 1;
+      inFlightRef.current = null;
       setIsLoading(false);
       setError('');
       return;
     }
 
+    if (inFlightRef.current?.token === token) {
+      return inFlightRef.current.promise;
+    }
+
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError('');
-    try {
-      const categoryList = await taskApi.listTaskCategories();
-      setCategories(categoryList);
-      const [taskList, phaseList, projectList, records, collaborators, priorityList] = await Promise.all([
-        taskApi.listTasks(),
-        taskApi.listTaskPhases(),
-        projectApi.listProjects(),
-        recordApi.listRecords(),
-        collaboratorApi.listCollaborators(),
-        priorityApi.listPriorities().catch(() => []),
-      ]);
 
-      const categoriesMap = new Map(categoryList.map((item) => [item.id, item.nome]));
-      const phasesMap = new Map(phaseList.map((item) => [item.id, item.nome]));
-      const prioritiesMap = new Map(priorityList.map((item) => [item.id, item.nome]));
-      const projectCodeMap = new Map(projectList.map((item) => [item.id, item.codigo]));
-      const memberMap = new Map(
-        collaborators.map((user) => [user.id, `${user.nome ?? ''} ${user.sobrenome ?? ''}`.trim()]),
-      );
+    const promise = (async () => {
+      try {
+        const categoryList = await taskApi.listTaskCategories();
+        if (requestId !== requestIdRef.current) return;
+        setCategories(categoryList);
+        const [taskList, phaseList, projectList, records, collaborators, priorityList] = await Promise.all([
+          taskApi.listTasks(),
+          taskApi.listTaskPhases(),
+          projectApi.listProjects(),
+          recordApi.listRecords(),
+          collaboratorApi.listCollaborators(),
+          priorityApi.listPriorities().catch(() => []),
+        ]);
+        if (requestId !== requestIdRef.current) return;
 
-      setPhases(phaseList);
-      setPriorities(priorityList);
-      setItems(
-        taskList.map((task) => ({
-          ...mapTaskResponse(task, categoriesMap, phasesMap, projectCodeMap, memberMap, prioritiesMap),
-          timeLogs: records.filter((record) => record.tarefaId === task.id).map(mapRecord),
-        })),
-      );
-    } catch (cause) {
-      setError(`Não foi possível carregar dados de tarefas: ${cause.message}`);
-    } finally {
-      setIsLoading(false);
-    }
+        const categoriesMap = new Map(categoryList.map((item) => [item.id, item.nome]));
+        const phasesMap = new Map(phaseList.map((item) => [item.id, item.nome]));
+        const prioritiesMap = new Map(priorityList.map((item) => [item.id, item.nome]));
+        const projectCodeMap = new Map(projectList.map((item) => [item.id, item.codigo]));
+        const memberMap = new Map(
+          collaborators.map((user) => [user.id, `${user.nome ?? ''} ${user.sobrenome ?? ''}`.trim()]),
+        );
+
+        setPhases(phaseList);
+        setPriorities(priorityList);
+        setItems(
+          taskList.map((task) => ({
+            ...mapTaskResponse(task, categoriesMap, phasesMap, projectCodeMap, memberMap, prioritiesMap),
+            timeLogs: records.filter((record) => record.tarefaId === task.id).map(mapRecord),
+          })),
+        );
+      } catch (cause) {
+        if (requestId !== requestIdRef.current) return;
+        setError(`Não foi possível carregar dados de tarefas: ${cause.message}`);
+      } finally {
+        if (inFlightRef.current?.requestId === requestId) {
+          inFlightRef.current = null;
+        }
+        if (requestId === requestIdRef.current) {
+          setIsLoading(false);
+        }
+      }
+    })();
+
+    inFlightRef.current = { token, requestId, promise };
+    return promise;
   }, []);
 
   useEffect(() => {

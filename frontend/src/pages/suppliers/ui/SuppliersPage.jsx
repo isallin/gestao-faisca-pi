@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSuppliers } from '@/entities/supplier';
 import { usePageTitle } from '@/shared/lib/use-page-title';
+import { Button } from '@/shared/ui';
 import { ALL, EntityList } from '@/widgets/entity-list';
 
 const COLUMNS = [
@@ -35,7 +36,7 @@ const optionsFrom = (values, allLabel) => [
 export function SuppliersPage() {
   usePageTitle('Fornecedores');
   const navigate = useNavigate();
-  const { items } = useSuppliers();
+  const { items, isLoading, error, reload } = useSuppliers();
 
   // As opções saem dos próprios fornecedores, então novos cadastros já aparecem nos filtros.
   const filters = useMemo(
@@ -89,6 +90,16 @@ export function SuppliersPage() {
       onEdit={(supplier) => navigate(`/editar-fornecedor/${supplier.id}`)}
       onDelete={(supplier) => navigate(`/excluir-fornecedor/${supplier.id}`)}
       filters={filters}
+      headerExtra={
+        <Button variant="ghost" onClick={reload}>
+          Recarregar
+        </Button>
+      }
+      emptyMessage={
+        isLoading
+          ? 'Carregando fornecedores...'
+          : error || 'Nenhum fornecedor encontrado.'
+      }
     />
   );
 }

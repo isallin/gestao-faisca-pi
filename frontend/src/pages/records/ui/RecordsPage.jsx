@@ -5,7 +5,7 @@ import { formatDate, useTasks } from '@/entities/task';
 import { usePageTitle } from '@/shared/lib/use-page-title';
 import { getAuthSession } from '@/shared/api/auth';
 import { readForm } from '@/shared/lib/read-form';
-import { Field, Form, FormActions, FormAlert, FormPair, Modal, SelectField } from '@/shared/ui';
+import { Button, Field, Form, FormActions, FormAlert, FormPair, Modal, SelectField } from '@/shared/ui';
 import { ALL, EntityList } from '@/widgets/entity-list';
 import { collectRecords, formatDateTime, formatHours } from '../lib/records';
 
@@ -26,7 +26,7 @@ const detail = (record) => [
 export function RecordsPage() {
   usePageTitle('Registros');
   const navigate = useNavigate();
-  const { items: tasks, addLog, editLog } = useTasks();
+  const { items: tasks, isLoading, error: loadError, reload, addLog, editLog } = useTasks();
   const { items: projects } = useProjects();
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
@@ -40,15 +40,17 @@ export function RecordsPage() {
         label: 'Projeto',
         options: [
           { value: ALL, label: 'Todos os projetos' },
-          ...[...new Set(projects.map((p) => p.code))].map((code) => ({
-            value: code,
-            label: code,
-          })),
+          ...[...new Set([...projects.map((p) => p.code), ...records.map((r) => r.project)].filter(Boolean))].map(
+            (code) => ({
+              value: code,
+              label: code,
+            }),
+          ),
         ],
         match: (record, value) => record.project === value,
       },
     ],
-    [projects],
+    [projects, records],
   );
 
   const toApiDateTime = (value) => (value?.length === 16 ? `${value}:00` : value);
@@ -103,7 +105,16 @@ export function RecordsPage() {
       }}
       onDelete={(record) => navigate(`/excluir-registro/${record.id}`)}
       filters={filters}
-      emptyMessage="Nenhum registro de tempo encontrado."
+      headerExtra={
+        <Button variant="ghost" onClick={reload}>
+          Recarregar
+        </Button>
+      }
+      emptyMessage={
+        isLoading
+          ? 'Carregando registros...'
+          : loadError || 'Nenhum registro de tempo encontrado.'
+      }
     />
     {editing && <Modal title={editing.id ? 'Editar registro' : 'Novo registro'} onClose={() => setEditing(null)}>
       <Form onSubmit={save}>

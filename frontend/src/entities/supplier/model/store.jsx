@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getAuthToken } from '@/shared/api/auth';
 import * as supplierApi from '@/shared/api/supplier';
 
@@ -9,6 +9,8 @@ export function SuppliersProvider({ children }) {
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(Boolean(getAuthToken()));
   const [error, setError] = useState('');
+  const inFlightRef = useRef(null);
+  const requestIdRef = useRef(0);
 
   const reloadCategories = useCallback(async () => {
     if (!getAuthToken()) return [];
@@ -22,25 +24,47 @@ export function SuppliersProvider({ children }) {
   }, []);
 
   const reload = useCallback(async () => {
-    if (!getAuthToken()) {
+    const token = getAuthToken();
+    if (!token) {
+      requestIdRef.current += 1;
+      inFlightRef.current = null;
       setIsLoading(false);
       setError('');
       return;
     }
-    setIsLoading(true);
-    try {
-      const [supplierList, categoryList] = await Promise.all([
-        supplierApi.listSuppliers(),
-        supplierApi.listSupplierCategories().catch(() => []),
-      ]);
-      setItems(supplierList.map(mapSupplierResponse));
-      setCategories(categoryList);
-      setError('');
-    } catch {
-      setError('Não foi possível carregar os fornecedores.');
-    } finally {
-      setIsLoading(false);
+
+    if (inFlightRef.current?.token === token) {
+      return inFlightRef.current.promise;
     }
+
+    const requestId = ++requestIdRef.current;
+    setIsLoading(true);
+    setError('');
+
+    const promise = (async () => {
+      try {
+        const [supplierList, categoryList] = await Promise.all([
+          supplierApi.listSuppliers(),
+          supplierApi.listSupplierCategories().catch(() => []),
+        ]);
+        if (requestId !== requestIdRef.current) return;
+        setItems(supplierList.map(mapSupplierResponse));
+        setCategories(categoryList);
+      } catch {
+        if (requestId !== requestIdRef.current) return;
+        setError('Não foi possível carregar os fornecedores.');
+      } finally {
+        if (inFlightRef.current?.requestId === requestId) {
+          inFlightRef.current = null;
+        }
+        if (requestId === requestIdRef.current) {
+          setIsLoading(false);
+        }
+      }
+    })();
+
+    inFlightRef.current = { token, requestId, promise };
+    return promise;
   }, []);
 
   useEffect(() => {
